@@ -101,6 +101,33 @@ async def get_class_homework(
     return {"success": True, "data": serialize_homework(records[0])}
 
 
+@router.get("/class/{class_id}/history")
+async def get_class_homework_history(
+    class_id: str,
+    limit: int = Query(30, ge=1, le=100, description="最多返回多少天的已发布作业"),
+):
+    """某班级的作业历史（仅 published，按日期倒序，轻量摘要供小程序回看）。"""
+    db = get_db()
+    res = await db.query(
+        HOMEWORK_COLLECTION,
+        where={"class_id": class_id, "status": "published"},
+        order=[{"field": "date", "direction": "desc"}],
+        limit=limit,
+    )
+    items = [
+        {
+            "homework_id": str(r.get("_id") or r.get("homework_id") or ""),
+            "class_id": str(r.get("class_id") or ""),
+            "class_name": str(r.get("class_name") or ""),
+            "date": str(r.get("date") or ""),
+            "total_count": sum(len(s.get("items") or []) for s in r.get("subjects") or []),
+        }
+        for r in res.get("records") or []
+        if r.get("date")
+    ]
+    return {"success": True, "data": {"items": items, "total": len(items)}}
+
+
 @router.get("/classes")
 async def list_public_classes():
     """班级列表（小程序调试/入口选择用；无敏感信息）。"""
@@ -274,6 +301,17 @@ async def upsert_homework(
         fields["created_at"] = _now_ms()
         inserted = await db.insert(HOMEWORK_COLLECTION, fields)
         homework_id = (inserted.get("ids") or [""])[0]
+        if not homework_id:
+            # 云托管 NoSQL 的 _id 由服务端生成，insert 返回的 ids 为空串；
+            # 按同一唯一键回查补齐（本地假 DB 自行生成 id，掩盖过这个差异）。
+            created = await db.query(
+                HOMEWORK_COLLECTION,
+                where={"class_id": class_id, "date": d},
+                order=[{"field": "updated_at", "direction": "desc"}],
+                limit=1,
+            )
+            records = created.get("records") or []
+            homework_id = str(records[0]["_id"]) if records else ""
         doc = {"_id": homework_id, **fields}
     return {"success": True, "data": serialize_homework(doc)}
 

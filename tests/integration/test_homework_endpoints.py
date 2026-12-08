@@ -238,6 +238,49 @@ class TestHomeworkUpsertAndQuery:
         assert again.status_code == 404
 
 
+class TestCloudBaseInsertId:
+    def test_create_fills_id_when_insert_returns_empty_ids(self, hw_client, fake_db, monkeypatch):
+        """云托管 NoSQL 的 _id 由服务端生成，insert 返回 ids=['']；路由须按唯一键回查补齐。"""
+        cls = create_class(hw_client, name="云端插入班")
+        original_insert = fake_db.insert
+
+        async def cloud_style_insert(collection, data):
+            result = await original_insert(collection, data)
+            return {**result, "ids": [""]}
+
+        monkeypatch.setattr(fake_db, "insert", cloud_style_insert)
+
+        hw = publish_homework(hw_client, cls["class_id"], date="2026-12-09")
+        assert hw["homework_id"]
+        listed = hw_client.get(
+            f"/homework/admin/homeworks?class_id={cls['class_id']}"
+        ).json()["records"]
+        assert listed[0]["homework_id"] == hw["homework_id"]
+
+
+class TestHomeworkHistory:
+    def test_history_published_only_desc_by_date(self, hw_client):
+        cls = create_class(hw_client, name="历史班")
+        cid = cls["class_id"]
+        publish_homework(hw_client, cid, date="2026-12-05")
+        publish_homework(hw_client, cid, date="2026-12-07", status="draft")
+        publish_homework(hw_client, cid, date="2026-12-06")
+
+        resp = hw_client.get(f"/homework/class/{cid}/history")
+        assert resp.status_code == 200
+        data = resp.json()["data"]
+        assert [it["date"] for it in data["items"]] == ["2026-12-06", "2026-12-05"]
+        assert data["total"] == 2
+        assert data["items"][0]["total_count"] > 0
+        assert data["items"][0]["homework_id"]
+
+    def test_history_empty_when_no_published(self, hw_client):
+        cls = create_class(hw_client, name="空历史班")
+        resp = hw_client.get(f"/homework/class/{cls['class_id']}/history")
+        assert resp.status_code == 200
+        assert resp.json()["data"] == {"items": [], "total": 0}
+
+
 class TestParsePreview:
     def test_parse_endpoint_matches_engine(self, hw_client):
         resp = hw_client.post(
