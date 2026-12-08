@@ -34,6 +34,11 @@ def _match(where: dict | None, doc: dict) -> bool:
             return False
         value = doc[field]
         if isinstance(cond, dict):
+            # Extended JSON ObjectId：线上 _id 以 {"$oid": "..."} 过滤，这里按字符串等值
+            if "$oid" in cond:
+                if str(value) != str(cond["$oid"]):
+                    return False
+                continue
             for op, target in cond.items():
                 if op not in _OPERATORS:
                     continue

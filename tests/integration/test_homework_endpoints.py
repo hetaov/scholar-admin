@@ -258,6 +258,33 @@ class TestCloudBaseInsertId:
         assert listed[0]["homework_id"] == hw["homework_id"]
 
 
+class TestObjectIdFilter:
+    def test_admin_get_and_delete_match_object_id_docs(self, hw_client, fake_db):
+        """线上 _id 是 24 位 ObjectId，字符串过滤命不中；须用 $oid 形式匹配。"""
+        oid = "6b17b26365dec396b6a59e3f"
+        fake_db.add(HOMEWORK_COLLECTION, {
+            "_id": oid,
+            "class_id": "cls-oid",
+            "class_name": "OID班",
+            "date": "2026-12-10",
+            "status": "published",
+            "raw_text": "数学：口算。",
+            "subjects": [{
+                "key": "math", "label": "数学", "theme_key": "blue",
+                "items": [{"id": "it-1", "text": "口算", "badges": [], "segments": []}],
+            }],
+            "total_count": 1,
+        })
+
+        resp = hw_client.get(f"/homework/admin/homeworks/{oid}")
+        assert resp.status_code == 200, resp.text
+        assert resp.json()["data"]["homework_id"] == oid
+
+        resp = hw_client.delete(f"/homework/admin/homeworks/{oid}")
+        assert resp.status_code == 200, resp.text
+        assert fake_db.all(HOMEWORK_COLLECTION) == []
+
+
 class TestHomeworkHistory:
     def test_history_published_only_desc_by_date(self, hw_client):
         cls = create_class(hw_client, name="历史班")

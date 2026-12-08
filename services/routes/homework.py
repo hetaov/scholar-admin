@@ -294,7 +294,7 @@ async def upsert_homework(
     }
     if existing_doc:
         homework_id = str(existing_doc["_id"])
-        await db.update(HOMEWORK_COLLECTION, where={"_id": homework_id}, data=fields)
+        await db.update(HOMEWORK_COLLECTION, where=_id_where(homework_id), data=fields)
         doc = dict(existing_doc)
         doc.update(fields)
     else:
@@ -347,13 +347,29 @@ async def list_homeworks(
     return {"total": res.get("total", 0), "page": page, "page_size": page_size, "records": records}
 
 
+_HEX_RE = set("0123456789abcdefABCDEF")
+
+
+def _id_where(homework_id: str) -> dict:
+    """按 _id 匹配作业。
+
+    CloudBase NoSQL 的 _id 是服务端生成的 ObjectId，用字符串等值过滤**命不中**
+    （列表能返回 24 位 hex，只是序列化时 str(_id) 的结果）。查询/更新/删除必须用
+    Extended JSON 的 {"$oid": "..."} 形式；非 24 位 hex（本地假库/自定义 id）才按字符串。
+    """
+    hid = (homework_id or "").strip()
+    if len(hid) == 24 and all(c in _HEX_RE for c in hid):
+        return {"_id": {"$oid": hid}}
+    return {"_id": hid}
+
+
 @router.get("/admin/homeworks/{homework_id}")
 async def get_homework(
     homework_id: str,
     _: str = Depends(require_admin_access),
 ):
     db = get_db()
-    res = await db.query(HOMEWORK_COLLECTION, where={"_id": homework_id}, limit=1)
+    res = await db.query(HOMEWORK_COLLECTION, where=_id_where(homework_id), limit=1)
     records = res.get("records") or []
     if not records:
         raise HTTPException(status_code=404, detail="作业不存在")
@@ -367,7 +383,7 @@ async def update_homework(
     _: str = Depends(require_admin_access),
 ):
     db = get_db()
-    res = await db.query(HOMEWORK_COLLECTION, where={"_id": homework_id}, limit=1)
+    res = await db.query(HOMEWORK_COLLECTION, where=_id_where(homework_id), limit=1)
     records = res.get("records") or []
     if not records:
         raise HTTPException(status_code=404, detail="作业不存在")
@@ -395,7 +411,7 @@ async def update_homework(
         fields["subjects"] = subjects
         fields["total_count"] = sum(len(s["items"]) for s in subjects)
 
-    await db.update(HOMEWORK_COLLECTION, where={"_id": homework_id}, data=fields)
+    await db.update(HOMEWORK_COLLECTION, where=_id_where(homework_id), data=fields)
     doc = dict(doc)
     doc.update(fields)
     return {"success": True, "data": serialize_homework(doc)}
@@ -407,7 +423,7 @@ async def delete_homework(
     _: str = Depends(require_admin_access),
 ):
     db = get_db()
-    res = await db.delete(HOMEWORK_COLLECTION, where={"_id": homework_id})
+    res = await db.delete(HOMEWORK_COLLECTION, where=_id_where(homework_id))
     if not res.get("deleted_count"):
         raise HTTPException(status_code=404, detail="作业不存在")
     return {"success": True, "deleted": homework_id}
