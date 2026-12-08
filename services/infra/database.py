@@ -55,6 +55,8 @@ SHEET_RENDER_JOB_COLLECTION = "sheet_render_job"   # 练习纸异步渲染任务
 ERROR_RECORD_COLLECTION = "error_record"           # 错题错因记录（F4 写入，F3.1 消费）
 TEXTBOOK_V2 = "textbook_v2"                        # G0 多学科扩展：英语/数学/语文共用的教材集合（契约 §4.1）
 SENTENCE_V2 = "sentence_v2"                        # E0.1 句子集合（契约 §4.3 text_hash 惰性计算 getter 兼容）
+HOMEWORK_COLLECTION = "homework"                   # 作业发布：班级作业文档（后台发布，小程序只读）
+HOMEWORK_CLASS_COLLECTION = "homework_class"       # 作业发布：班级档案（class_id 全局唯一）
 
 
 class CloudBaseNoSQLClient:

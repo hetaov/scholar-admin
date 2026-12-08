@@ -18,6 +18,7 @@ import logging
 from fastapi import Depends, HTTPException, Request
 
 from config import (
+    ADMIN_TOKEN,
     AUTH_MODE,
     MATH_SCAN_DEBUG_ENABLED,
     MATH_SCAN_DEBUG_TOKEN,
@@ -37,6 +38,9 @@ WHITELIST_DOC_ID = "paid"
 # 管理台调试干跑接口（api-contract §3.15）的 token 请求头
 # MATH_SCAN_DEBUG_TOKEN 与本头比对（hmac.compare_digest 防时序攻击）
 DEBUG_TOKEN_HEADER = "X-Debug-Token"
+
+# 作业发布等管理端写接口的 token 请求头（services/routes/homework.py /admin/*）
+ADMIN_TOKEN_HEADER = "X-Admin-Token"
 
 
 def get_request_openid(request: Request) -> str:
@@ -113,3 +117,22 @@ async def require_debug_access(request: Request) -> str:
     ):
         raise HTTPException(status_code=403, detail="debug 未授权")
     return "debug"
+
+
+async def require_admin_access(request: Request) -> str:
+    """FastAPI 依赖：作业发布等管理端写接口的访问权（X-Admin-Token）。
+
+    门控口径（与 require_debug_access 同风格）：
+    - ADMIN_TOKEN 未配置 + AUTH_MODE=dev → 放行（本地调试 / pytest）
+    - ADMIN_TOKEN 未配置 + enforce → 403（安全默认：管理写接口不能裸奔）
+    - ADMIN_TOKEN 已配置 → X-Admin-Token 头比对，hmac.compare_digest 防时序攻击
+    """
+    if not ADMIN_TOKEN:
+        if AUTH_MODE == "dev":
+            return "admin-local"
+        raise HTTPException(
+            status_code=403, detail="admin 未授权（服务端未配置 ADMIN_TOKEN）"
+        )
+    if not hmac.compare_digest(request.headers.get(ADMIN_TOKEN_HEADER) or "", ADMIN_TOKEN):
+        raise HTTPException(status_code=403, detail="admin 未授权")
+    return "admin"

@@ -689,3 +689,10 @@ EXTENSION_ROUND_ASR_REPAIR_PROMPT_VERSION = os.environ.get(
 EXTENSION_ROUND_ASR_REPAIR_MAX_DROP_RATIO = float(
     os.environ.get("EXTENSION_ROUND_ASR_REPAIR_MAX_DROP_RATIO", 0.5)
 )
+
+# ---------------------------------------------------------------------------
+# 作业发布管理端 token（services/routes/homework.py 的 /homework/admin/* 门控）
+# 配置后：管理端请求必须携带 X-Admin-Token: <ADMIN_TOKEN>（hmac.compare_digest 比对）
+# 未配置 + AUTH_MODE=dev → 放行（本地调试）；未配置 + enforce → 一律 403（安全默认）
+# ---------------------------------------------------------------------------
+ADMIN_TOKEN = os.environ.get("ADMIN_TOKEN", "")

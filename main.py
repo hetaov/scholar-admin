@@ -62,6 +62,7 @@ from services.routes_english import router as english_router
 from services.routes.extension import router as extension_router
 from services.routes_review_recommend import router as review_recommend_router
 from services.routes_lesson import router as lesson_router
+from services.routes.homework import router as homework_router
 
 # ---------------------------------------------------------------------------
 # 日志
@@ -116,6 +117,8 @@ app.add_middleware(
 # ---------------------------------------------------------------------------
 
 # 免费/基础能力路由：保持开放
+# （homework：小程序查询端无鉴权依赖（冷启动可用）；/homework/admin/* 由路由内
+#   require_admin_access（X-Admin-Token）门控）
 _FREE_ROUTERS = [
     system_router,
     crud_router,
@@ -123,6 +126,7 @@ _FREE_ROUTERS = [
     state_router,
     admin_router,
     lesson_router,
+    homework_router,
 ]
 
 # 付费 AI 能力路由：require_paid_user 白名单鉴权
